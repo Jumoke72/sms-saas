@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "noEmit": true,
+    "declaration": false,
+    "paths": {
+      "@sms/shared": ["../../packages/shared/src/index.ts"],
+      "@sms/ui": ["../../packages/ui/src/index.tsx"]
+    }
+  },
+  "include": ["src", "vite.config.ts", "../../packages/ui/src"]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "sms-saas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Multi-tenant school management system",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "npm run build -w @sms/shared && npm run build -w @sms/api && npm run build -w @sms/web",
+    "build:shared": "npm run build -w @sms/shared",
+    "db:migrate": "npm run migrate -w @sms/api",
+    "dev:api": "npm run build:shared && npm run dev -w @sms/api",
+    "dev:web": "npm run dev -w @sms/web",
+    "test": "npm test -w @sms/api",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present"
+  }
+}

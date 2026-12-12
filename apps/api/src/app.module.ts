@@ -1,0 +1,43 @@
+import 'reflect-metadata';
+import { Global, Module, type INestApplication } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
+import { requestContext } from './common/context.js';
+import { RequestGuard } from './common/request.guard.js';
+import { config } from './config.js';
+import { Db } from './db/database.js';
+import { AuditModule } from './modules/audit/audit.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { SchoolsModule } from './modules/schools/schools.module.js';
+import { TenancyModule } from './modules/tenancy/signup.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+
+@Global()
+@Module({ providers: [Db], exports: [Db] })
+export class DbModule {}
+
+/**
+ * One deployable, one Nest module per domain module. Modules talk to each other through exported services,
+ * never by reading each other's tables. RequestGuard is global, so a new route is protected unless it opts out.
+ */
+@Module({
+  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule],
+  providers: [{ provide: APP_GUARD, useClass: RequestGuard }],
+})
+export class AppModule {}
+
+/** Shared by the server and the tests so both run the same middleware. */
+export function configureApp(app: INestApplication): void {
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store');
+    requestContext.run({}, next);
+  });
+  app.enableCors({
+    origin: config.webOrigin.split(',').map((o) => o.trim()),
+    allowedHeaders: ['content-type', 'authorization', 'x-tenant-slug'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  });
+  app.enableShutdownHooks();
+}
