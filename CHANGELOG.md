@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.5.0 — D5 payroll
+
+### Added
+- Pay structures per staff member (basic, housing, transport, allowances), bank details and declared rent.
+- Tenant-owned statutory rules: every school starts from the Nigerian template (Nigeria Tax Act 2025 PAYE bands, 8%/10% pension with the 15-staff threshold, rent relief, switchable housing-fund and health schemes) as a draft; the school's accountant adapts and approves; every change is a new version and each run pins the version it used.
+- Leave: annual, sick and unpaid; unpaid days in the run's month reduce pay pro rata.
+- Monthly runs through draft → computed → approved → paid → remitted: computation in pure integer-kobo arithmetic, adjustments (loans, advances, corrections) that reopen the run until recomputed, principal-only approval, and a paid run that is never edited.
+- Payslips as full snapshots, visible to the staff member once approved, with an in-app "payslip ready" notification through the relay.
+- Bank, PAYE and pension schedules as CSV downloads.
+- Salary visibility limited to payroll roles and the staff member concerned.
+- 12 new automated tests (102 in total), pinning hand-worked NTA-2025 examples to the kobo.
+
+### Exit gate
+The run matches an independent hand calculation: three staff (with rent relief, unpaid leave scaling and a multi-band PAYE case) computed to exactly the hand-worked kobo values, plus an adjustment recomputed and approved. Real-world sign-off by a Nigerian payroll accountant remains on the launch checklist.
+
 ## v0.4.0 — D4 finance
 
 ### Added

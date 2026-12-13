@@ -77,6 +77,19 @@ export class OutboxRelay {
         `${payload.name} results for ${childName} are ready in the portal.`);
       return;
     }
+    if (topic === 'payroll.approved') {
+      const slips = await rows(
+        trx,
+        sql<{ userId: string; netKobo: number }>`select user_id as "userId", net_kobo::float as "netKobo" from app.payslip where run_id = ${payload.runId}`,
+      );
+      for (const slip of slips) {
+        await sql`
+          insert into app.notification (tenant_id, user_id, kind, title, body)
+          values (${tenantId}, ${slip.userId}, 'payroll.approved', 'Payslip ready',
+                  ${`Your ${payload.month?.slice(0, 7)} payslip is ready: net pay ${naira(slip.netKobo)}. Open Account > My payslips to see the breakdown.`})`.execute(trx);
+      }
+      return;
+    }
     this.log.warn(`no handler for outbox topic ${topic}`);
   }
 

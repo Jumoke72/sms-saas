@@ -31,6 +31,7 @@ export function Shell() {
           {staff && <NavLink to="/timetable">Timetable</NavLink>}
           {staff && <NavLink to="/exams">Examinations</NavLink>}
           {can('fee.read', school.id) && <NavLink to="/finance">Finance</NavLink>}
+          {can('payroll.read', school.id) && <NavLink to="/payroll">Payroll</NavLink>}
           {can('staff.read', school.id) && <NavLink to="/staff">Staff</NavLink>}
           {can('academics.manage', school.id) && <NavLink to="/setup">School set-up</NavLink>}
         </div>
@@ -38,6 +39,7 @@ export function Shell() {
           <div className="shell-section">Administration</div>
           {can('user.read') && <NavLink to="/people">People</NavLink>}
           <NavLink to="/modules">Modules</NavLink>
+          {me!.roles.some((r) => r.role !== 'guardian' && r.role !== 'student') && <NavLink to="/my-payslips">My payslips</NavLink>}
           <NavLink to="/account">Account security</NavLink>
         </div>
       </nav>

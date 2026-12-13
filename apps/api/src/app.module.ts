@@ -13,6 +13,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { ExamsModule } from './modules/exams/exams.module.js';
 import { FinanceModule } from './modules/finance/finance.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { PayrollModule } from './modules/payroll/payroll.module.js';
 import { DocumentsModule } from './modules/students/documents.module.js';
 import { TimetableModule } from './modules/academics/timetable.module.js';
 import { SchoolsModule } from './modules/schools/schools.module.js';
@@ -30,7 +31,7 @@ export class DbModule {}
  * never by reading each other's tables. RequestGuard is global, so a new route is protected unless it opts out.
  */
 @Module({
-  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, TimetableModule, DocumentsModule, ExamsModule, NotificationsModule, FinanceModule],
+  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, TimetableModule, DocumentsModule, ExamsModule, NotificationsModule, FinanceModule, PayrollModule],
   providers: [{ provide: APP_GUARD, useClass: RequestGuard }],
 })
 export class AppModule {}

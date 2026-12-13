@@ -47,6 +47,15 @@ Short records of choices made during the build, newest last. Product decisions a
 32. **SMS goes through one `SmsSender` seam** (Termii first); delivery is best-effort, the in-app notification is the record. WhatsApp joins as a second sender.
 33. **Subscription pricing is data** (`cp.plan`, `cp.module.addon_price_kobo`) with zero placeholders, surfaced as `pricingIsPlaceholder: true` until the pricing decision lands.
 
+## D5
+
+34. **Payroll arithmetic is a pure function** (`modules/payroll/calc.ts`) in integer kobo: scale components for unpaid leave, pre-tax deductions, annualise, rent relief, marginal bands, divide by 12. Tests pin hand-worked examples against it exactly.
+35. **Rules are rows, not code**: a jsonb document per version with a template fingerprint. A run stores the version it used and recomputes only with it; approving rules is the accountant's recorded responsibility.
+36. **Pension respects the 15-staff threshold** from the template (`pension.minStaff`); a school below it that wants pension anyway lowers the threshold in its own rules, which is itself a recorded decision.
+37. **One-off adjustments are post-tax** by design: a loan repayment does not reduce PAYE, and last month's correction was taxed when earned. Anything taxable belongs in the pay structure.
+38. **An adjustment reopens the run** (back to draft) so slips can never disagree with their inputs; approval freezes everything.
+39. **Schedules are plain CSV** named per month; the Lagos eTax template becomes an alternative formatter when the format is confirmed.
+
 ## Defaults taken for open questions
 
 | Open question | Default in the code | Where to change it |

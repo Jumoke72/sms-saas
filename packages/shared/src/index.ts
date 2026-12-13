@@ -53,6 +53,9 @@ export const PERMISSIONS = [
   'fee.read',
   'fee.manage',
   'fee.record',
+  'payroll.read',
+  'payroll.manage',
+  'payroll.approve',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -82,10 +85,12 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'fee.read',
     'fee.manage',
     'fee.record',
+    'payroll.read',
+    'payroll.manage',
   ],
-  principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read', 'exam.approve', 'fee.read'],
+  principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read', 'exam.approve', 'fee.read', 'payroll.read', 'payroll.approve'],
   teacher: [...BASIC, 'student.read', 'attendance.read', 'attendance.take', 'exam.score'],
-  accountant: [...BASIC, 'student.read', 'fee.read', 'fee.manage', 'fee.record'],
+  accountant: [...BASIC, 'student.read', 'fee.read', 'fee.manage', 'fee.record', 'payroll.read', 'payroll.manage'],
   librarian: BASIC,
   transport_officer: BASIC,
   hostel_warden: BASIC,
@@ -517,3 +522,116 @@ export interface SubscriptionView {
   addons: { module: string; name: string; priceKobo: number }[];
   totalPerTermKobo: number; pricingIsPlaceholder: true;
 }
+
+/* ---------- D5: payroll ---------- */
+
+export const PAY_KINDS = ['basic', 'housing', 'transport', 'allowance'] as const;
+export type PayKind = (typeof PAY_KINDS)[number];
+
+/** A school's statutory rules, stored as versioned data. Rates are fractions (0.15 = 15%). */
+export interface PayrollRules {
+  /** Marginal bands on ANNUAL taxable income, in naira; upToNaira null = no upper bound. */
+  payeBands: { upToNaira: number | null; rate: number }[];
+  rentRelief: { rate: number; capNaira: number };
+  pension: { enabled: boolean; employeeRate: number; employerRate: number; base: PayKind[]; minStaff: number };
+  /** Other statutory schemes, each switchable: housing fund, health insurance and the like. */
+  schemes: { key: string; name: string; enabled: boolean; employeeRate: number; base: PayKind[]; pretax: boolean }[];
+  workingDaysPerMonth: number;
+}
+
+export const payrollRulesSchema: z.ZodType<PayrollRules> = z.object({
+  payeBands: z
+    .array(z.object({ upToNaira: z.number().positive().nullable(), rate: z.number().min(0).max(0.5) }))
+    .min(1)
+    .max(12)
+    .refine((bands) => bands[bands.length - 1]!.upToNaira === null, { message: 'The last band must have no upper bound' })
+    .refine(
+      (bands) => bands.slice(0, -1).every((b, i) => b.upToNaira !== null && (i === 0 || b.upToNaira > bands[i - 1]!.upToNaira!)),
+      { message: 'Every band except the last needs an upper bound, rising from band to band' },
+    ),
+  rentRelief: z.object({ rate: z.number().min(0).max(1), capNaira: z.number().min(0) }),
+  pension: z.object({ enabled: z.boolean(), employeeRate: z.number().min(0).max(0.25), employerRate: z.number().min(0).max(0.25), base: z.array(z.enum(PAY_KINDS)).min(1), minStaff: z.number().int().min(0) }),
+  schemes: z.array(z.object({ key: z.string().min(2).max(20), name: shortName, enabled: z.boolean(), employeeRate: z.number().min(0).max(0.25), base: z.array(z.enum(PAY_KINDS)).min(1), pretax: z.boolean() })).max(10),
+  workingDaysPerMonth: z.number().int().min(18).max(26),
+});
+
+/**
+ * Starter template for Nigeria from January 2026 (Nigeria Tax Act 2025 bands, PRA 2014 pension).
+ * EVERY RATE MUST BE CONFIRMED BY THE SCHOOL'S ACCOUNTANT before the first run: the tenant owns its rules.
+ */
+export const NIGERIA_TEMPLATE_VERSION = '2026-01';
+export const NIGERIA_PAYROLL_TEMPLATE: PayrollRules = {
+  payeBands: [
+    { upToNaira: 800_000, rate: 0 },
+    { upToNaira: 3_000_000, rate: 0.15 },
+    { upToNaira: 12_000_000, rate: 0.18 },
+    { upToNaira: 25_000_000, rate: 0.21 },
+    { upToNaira: 50_000_000, rate: 0.23 },
+    { upToNaira: null, rate: 0.25 },
+  ],
+  rentRelief: { rate: 0.2, capNaira: 500_000 },
+  pension: { enabled: true, employeeRate: 0.08, employerRate: 0.1, base: ['basic', 'housing', 'transport'], minStaff: 15 },
+  schemes: [
+    { key: 'nhf', name: 'National Housing Fund', enabled: false, employeeRate: 0.025, base: ['basic'], pretax: true },
+    { key: 'nhia', name: 'Health insurance', enabled: false, employeeRate: 0.05, base: ['basic'], pretax: true },
+  ],
+  workingDaysPerMonth: 22,
+};
+
+export const payComponentsSchema = z.object({
+  components: z
+    .array(z.object({ kind: z.enum(PAY_KINDS), name: shortName, amountNaira: z.number().min(0).max(100_000_000) }))
+    .min(1)
+    .max(12),
+  bankName: optionalText(60),
+  bankAccount: optionalText(20),
+  annualRentNaira: z.number().min(0).max(1_000_000_000).default(0),
+});
+export type PayComponentsInput = z.infer<typeof payComponentsSchema>;
+
+export const leaveSchema = z.object({
+  userId: z.uuid(),
+  kind: z.enum(['annual', 'sick', 'unpaid']),
+  fromDate: dateSchema,
+  days: z.number().int().min(1).max(31),
+  note: optionalText(200),
+});
+
+export const runSchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a month like 2026-12') });
+export const adjustmentSchema = z.object({
+  userId: z.uuid(),
+  name: shortName,
+  amountNaira: z.number().refine((v) => v !== 0, 'The amount cannot be zero').transform((v) => Math.max(-100_000_000, Math.min(100_000_000, v))),
+});
+
+export const PAYROLL_STATUSES = ['draft', 'computed', 'approved', 'paid', 'remitted'] as const;
+export type PayrollStatus = (typeof PAYROLL_STATUSES)[number];
+
+/* Response shapes */
+
+export interface RulesetView {
+  version: number;
+  status: 'draft' | 'approved';
+  templateVersion: string;
+  templateDiffers: boolean;
+  approvedBy: string | null;
+  rules: PayrollRules;
+}
+export interface PayrollStaffRow {
+  userId: string; fullName: string; role: Role; staffNo: string | null;
+  components: { kind: PayKind; name: string; amountKobo: number }[];
+  grossKobo: number; bankName: string | null; bankAccount: string | null; annualRentKobo: number;
+}
+export interface LeaveRow { id: string; userId: string; staffName: string; kind: string; fromDate: string; days: number; note: string | null }
+export interface RunRow {
+  id: string; month: string; status: PayrollStatus; rulesetVersion: number; staff: number;
+  grossKobo: number; payeKobo: number; pensionEmployeeKobo: number; pensionEmployerKobo: number; otherDeductionsKobo: number; netKobo: number;
+}
+export interface PayslipLine { label: string; amountKobo: number }
+export interface PayslipView {
+  userId: string; staffName: string; role: Role; bankName: string | null; bankAccount: string | null;
+  grossKobo: number; payeKobo: number; pensionEmployeeKobo: number; pensionEmployerKobo: number; otherDeductionsKobo: number; netKobo: number;
+  earnings: PayslipLine[]; deductions: PayslipLine[]; annualTaxableKobo: number;
+}
+export interface RunDetail extends RunRow { slips: PayslipView[]; adjustments: { id: string; userId: string; staffName: string; name: string; amountKobo: number }[] }
+export interface MyPayslip { month: string; status: PayrollStatus; schoolName: string; slip: Omit<PayslipView, 'userId' | 'staffName' | 'role'> }
