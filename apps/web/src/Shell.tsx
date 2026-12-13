@@ -1,22 +1,24 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { ROLE_LABELS, type ModuleState } from '@sms/shared';
-import { Button } from '@sms/ui';
-import { api } from './api';
+import { ROLE_LABELS } from '@sms/shared';
+import { Button, Chip } from '@sms/ui';
 import { useAuth } from './auth';
+import { flush, useOnline, usePending } from './offline';
+import { useSchool } from './school';
 
-/** The shell pattern from the prototype: side navigation, top bar with school and user, content area. */
+/** The shell pattern from the prototype: side navigation, top bar with school, sync status and user, content area. */
 export function Shell() {
   const { me, signOut, can } = useAuth();
+  const { school, setSchoolId } = useSchool();
   const navigate = useNavigate();
-  const school = me!.schools[0];
-  const modules = useQuery({
-    queryKey: ['modules', school?.id],
-    queryFn: () => api<ModuleState[]>(`/schools/${school!.id}/modules`),
-    enabled: !!school,
-  });
-  const addons = (modules.data ?? []).filter((m) => m.tier === 'addon');
+  const online = useOnline();
+  const pending = usePending();
   const roleNames = [...new Set(me!.roles.map((r) => ROLE_LABELS[r.role]))].join(', ');
+  const staff = can('student.read', school.id);
+
+  useEffect(() => {
+    if (online) void flush();
+  }, [online]);
 
   return (
     <div className="shell">
@@ -24,28 +26,41 @@ export function Shell() {
         <div className="shell-brand">School Manager</div>
         <div className="shell-links">
           <NavLink to="/" end>Dashboard</NavLink>
+          {staff && <NavLink to="/students">Students</NavLink>}
+          {can('attendance.read', school.id) && <NavLink to="/attendance">Attendance</NavLink>}
+          {can('staff.read', school.id) && <NavLink to="/staff">Staff</NavLink>}
+          {can('academics.manage', school.id) && <NavLink to="/setup">School set-up</NavLink>}
+        </div>
+        <div className="shell-links">
+          <div className="shell-section">Administration</div>
           {can('user.read') && <NavLink to="/people">People</NavLink>}
           <NavLink to="/modules">Modules</NavLink>
           <NavLink to="/account">Account security</NavLink>
         </div>
-        {addons.length > 0 && (
-          <div className="shell-links">
-            <div className="shell-section">Add-on modules</div>
-            {addons.map((m) => (
-              <div key={m.key} className="off">
-                {m.name}
-                <span style={{ fontSize: 12 }}>{m.active ? 'On' : 'Not subscribed'}</span>
-              </div>
-            ))}
-          </div>
-        )}
       </nav>
       <div className="shell-main">
         <header className="shell-top">
-          <strong style={{ flex: '1 1 200px' }}>
-            {me!.tenant.name}
-            {me!.schools.length > 1 && <span className="muted" style={{ fontWeight: 400 }}> · {me!.schools.length} schools</span>}
-          </strong>
+          <div style={{ flex: '1 1 200px' }}>
+            {me!.schools.length > 1 ? (
+              <label>
+                <span className="sr-only">School</span>
+                <select value={school.id} onChange={(e) => setSchoolId(e.target.value)} style={{ minHeight: 40, padding: '0 10px', border: '1px solid var(--line)', borderRadius: 8, font: '600 14px var(--font)', background: 'var(--surface)' }}>
+                  {me!.schools.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <strong>{school.name}</strong>
+            )}
+          </div>
+          {!online ? (
+            <Chip tone="warn">Offline{pending.length ? ` · ${pending.length} to sync` : ''}</Chip>
+          ) : pending.length ? (
+            <Chip tone="warn">Syncing {pending.length}…</Chip>
+          ) : (
+            <Chip tone="ok">All changes synced</Chip>
+          )}
           <span className="muted">
             {me!.user.fullName} · {roleNames}
           </span>

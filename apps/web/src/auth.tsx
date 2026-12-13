@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { hasPermission, type MeResponse, type Permission, type TokenResponse } from '@sms/shared';
-import { api, clearTokens, hasSession, storeTokens } from './api';
+import { ApiError, api, clearTokens, hasSession, storeTokens } from './api';
+
+const ME_KEY = 'sms.me';
 
 interface AuthState {
   me: MeResponse | null;
@@ -20,9 +22,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async () => {
     try {
-      setMe(await api<MeResponse>('/me'));
-    } catch {
-      setMe(null);
+      const fresh = await api<MeResponse>('/me');
+      localStorage.setItem(ME_KEY, JSON.stringify(fresh));
+      setMe(fresh);
+    } catch (err) {
+      // Offline: keep working as the person who was last signed in on this device, so attendance can still be taken.
+      const cached = err instanceof ApiError && err.status === 0 ? localStorage.getItem(ME_KEY) : null;
+      setMe(cached ? (JSON.parse(cached) as MeResponse) : null);
     } finally {
       setLoading(false);
     }
@@ -44,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
         clearTokens();
+        localStorage.removeItem(ME_KEY);
         setMe(null);
       },
       can: (permission, schoolId) => (me ? hasPermission(me.roles, permission, schoolId) : false),

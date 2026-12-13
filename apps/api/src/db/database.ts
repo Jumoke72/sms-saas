@@ -1,11 +1,14 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
-import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
+import { Kysely, PostgresDialect, sql, type RawBuilder, type Transaction } from 'kysely';
 import pg from 'pg';
 import { config } from '../config.js';
 import { ctx } from '../common/context.js';
 import type { Schema } from './schema.js';
 
 export type Trx = Transaction<Schema>;
+
+// Calendar dates stay as 'YYYY-MM-DD' strings; turning them into Date objects would shift them across time zones.
+pg.types.setTypeParser(1082, (value) => value);
 
 /**
  * The only way application code reaches PostgreSQL.
@@ -48,4 +51,16 @@ export class Db implements OnModuleDestroy {
 
 export async function setTenant(trx: Trx, tenantId: string): Promise<void> {
   await sql`select set_config('app.tenant_id', ${tenantId}, true)`.execute(trx);
+}
+
+/**
+ * Runs a parameterised SQL template inside a tenant transaction and returns its rows.
+ * Used for join- and aggregate-heavy queries from D2 on; values interpolated into the template are always bound parameters.
+ */
+export async function rows<T>(trx: Trx, query: RawBuilder<T>): Promise<T[]> {
+  return (await query.execute(trx)).rows;
+}
+
+export async function one<T>(trx: Trx, query: RawBuilder<T>): Promise<T | undefined> {
+  return (await query.execute(trx)).rows[0];
 }

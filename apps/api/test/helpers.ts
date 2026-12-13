@@ -42,7 +42,7 @@ export async function signup(app: INestApplication, kind: 'school' | 'group' = '
   };
 }
 
-type Method = 'get' | 'post' | 'put' | 'delete';
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 /** A request addressed to one school, optionally signed in. */
 export function call(app: INestApplication, method: Method, path: string, slug: string, token?: string) {

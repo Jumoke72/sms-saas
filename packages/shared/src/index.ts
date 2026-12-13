@@ -37,6 +37,14 @@ export const PERMISSIONS = [
   'user.read',
   'user.invite',
   'audit.read',
+  'academics.manage',
+  'student.read',
+  'student.manage',
+  'staff.read',
+  'staff.manage',
+  'attendance.read',
+  'attendance.take',
+  'device.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -45,16 +53,36 @@ const BASIC: Permission[] = ['school.read', 'module.read'];
 /** Default permission bundles. A role assignment is scoped to one school, or to every school when schoolId is null. */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   district_admin: PERMISSIONS,
-  school_admin: [...BASIC, 'module.manage', 'user.read', 'user.invite', 'audit.read'],
-  principal: [...BASIC, 'user.read', 'audit.read'],
-  teacher: BASIC,
-  accountant: BASIC,
+  school_admin: [
+    ...BASIC,
+    'module.manage',
+    'user.read',
+    'user.invite',
+    'audit.read',
+    'academics.manage',
+    'student.read',
+    'student.manage',
+    'staff.read',
+    'staff.manage',
+    'attendance.read',
+    'attendance.take',
+    'device.manage',
+  ],
+  principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read'],
+  teacher: [...BASIC, 'student.read', 'attendance.read', 'attendance.take'],
+  accountant: [...BASIC, 'student.read'],
   librarian: BASIC,
   transport_officer: BASIC,
   hostel_warden: BASIC,
   guardian: BASIC,
   student: BASIC,
 };
+
+/**
+ * Roles whose permissions reach only the records they are linked to. A teacher's student and attendance
+ * permissions cover the classes they are assigned to in the current session, not the whole school.
+ */
+export const CLASS_SCOPED_ROLES: readonly Role[] = ['teacher'];
 
 /** Staff roles sign in with a password; guardians and students never have one. */
 export const PASSWORD_ROLES: readonly Role[] = ROLES.filter((r) => r !== 'guardian' && r !== 'student');
@@ -193,3 +221,143 @@ export interface UserSummary {
   status: string;
   roles: RoleAssignment[];
 }
+
+/* ---------- D2: organisation, students, staff, attendance ---------- */
+
+const dateSchema = z
+  .string()
+  .trim()
+  .transform((v, ctx) => {
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v);
+    const out = iso ? v : dmy ? `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}` : null;
+    if (!out || Number.isNaN(Date.parse(`${out}T00:00:00Z`)) || new Date(`${out}T00:00:00Z`).toISOString().slice(0, 10) !== out) {
+      ctx.addIssue({ code: 'custom', message: 'Use a date like 2014-05-03 or 03/05/2014' });
+      return z.NEVER;
+    }
+    return out;
+  });
+export { dateSchema };
+
+const shortName = z.string().trim().min(1).max(60);
+const optionalText = (max: number) => z.string().trim().max(max).optional().transform((v) => (v ? v : undefined));
+
+export const sessionSchema = z
+  .object({ name: shortName, startsOn: dateSchema, endsOn: dateSchema, makeCurrent: z.boolean().default(true) })
+  .refine((v) => v.endsOn > v.startsOn, { message: 'The end date must be after the start date', path: ['endsOn'] });
+export const termSchema = z
+  .object({ name: shortName, startsOn: dateSchema, endsOn: dateSchema, makeCurrent: z.boolean().default(false) })
+  .refine((v) => v.endsOn > v.startsOn, { message: 'The end date must be after the start date', path: ['endsOn'] });
+export const classSchema = z.object({ name: shortName, level: z.number().int().min(0).max(20).optional() });
+export const houseSchema = z.object({ name: shortName });
+export const subjectSchema = z.object({ name: shortName, code: optionalText(12) });
+export const teachingAssignmentSchema = z.object({ teacherId: z.uuid(), subjectId: z.uuid().nullable().default(null) });
+
+export const GENDERS = ['female', 'male'] as const;
+export const STUDENT_STATUSES = ['applicant', 'enrolled', 'withdrawn', 'graduated'] as const;
+export type StudentStatus = (typeof STUDENT_STATUSES)[number];
+
+export const guardianInputSchema = z.object({
+  fullName: nameSchema,
+  phone: phoneSchema,
+  email: emailSchema.optional(),
+  relationship: z.string().trim().min(2).max(40).default('Guardian'),
+  isFeePayer: z.boolean().default(false),
+  canPickUp: z.boolean().default(true),
+});
+export type GuardianInput = z.infer<typeof guardianInputSchema>;
+
+const studentFields = {
+  firstName: shortName,
+  lastName: shortName,
+  otherNames: optionalText(60),
+  dateOfBirth: dateSchema,
+  gender: z.enum(GENDERS),
+  houseId: z.uuid().nullable().optional(),
+  cardUid: optionalText(40),
+};
+
+export const admitStudentSchema = z.object({
+  ...studentFields,
+  admissionNo: optionalText(30),
+  classId: z.uuid(),
+  guardian: guardianInputSchema.optional(),
+  /** The guardian has agreed to the school keeping the child's records, including storage outside Nigeria. */
+  consentGiven: z.boolean().default(false),
+  consentBy: optionalText(120),
+});
+export type AdmitStudentInput = z.infer<typeof admitStudentSchema>;
+
+export const updateStudentSchema = z.object(studentFields).partial();
+export const moveStudentSchema = z.object({ classId: z.uuid() });
+export const withdrawStudentSchema = z.object({ outcome: z.enum(['withdrawn', 'transferred', 'graduated']).default('withdrawn'), on: dateSchema.optional() });
+export const importStudentsSchema = z.object({ csv: z.string().min(1).max(2_000_000), dryRun: z.boolean().default(true), createMissing: z.boolean().default(false) });
+
+export const STAFF_ROLES = ['school_admin', 'principal', 'teacher', 'accountant', 'librarian', 'transport_officer', 'hostel_warden'] as const;
+export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'contract'] as const;
+export const addStaffSchema = z.object({
+  fullName: nameSchema,
+  email: emailSchema,
+  phone: phoneSchema.optional(),
+  role: z.enum(STAFF_ROLES),
+  password: passwordSchema,
+  staffNo: optionalText(30),
+  jobTitle: optionalText(80),
+  employmentType: z.enum(EMPLOYMENT_TYPES).default('full_time'),
+  startedOn: dateSchema.optional(),
+});
+export type AddStaffInput = z.infer<typeof addStaffSchema>;
+
+export const ATTENDANCE_STATUSES = ['present', 'late', 'absent'] as const;
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+export type AttendanceMethod = 'manual' | 'qr' | 'rfid';
+
+export const registerSchema = z.object({
+  date: dateSchema,
+  /** When the teacher saved the register on their device; decides which copy wins when an offline save syncs late. */
+  takenAt: z.iso.datetime(),
+  /** Made up once per save on the device, so a retry of the same save is recognised. */
+  clientId: z.string().min(8).max(64),
+  marks: z.array(z.object({ studentId: z.uuid(), status: z.enum(ATTENDANCE_STATUSES), note: optionalText(200) })).min(1).max(200),
+});
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const deviceSchema = z.object({ name: shortName, kind: z.enum(['rfid', 'qr']).default('rfid') });
+export const tapsSchema = z.object({
+  taps: z.array(z.object({ cardUid: z.string().trim().min(1).max(40), at: z.iso.datetime() })).min(1).max(500),
+});
+
+/* Response shapes */
+
+export interface Named { id: string; name: string }
+export interface SessionInfo extends Named { startsOn: string; endsOn: string; isCurrent: boolean; terms: (Named & { startsOn: string; endsOn: string; isCurrent: boolean })[] }
+export interface ClassInfo extends Named { level: number | null; enrolled: number; teachers: { assignmentId: string; teacherId: string; teacherName: string; subjectId: string | null; subjectName: string | null }[] }
+export interface SchoolSetup { sessions: SessionInfo[]; classes: ClassInfo[]; houses: Named[]; subjects: (Named & { code: string | null })[] }
+
+export interface StudentRow {
+  id: string; admissionNo: string; firstName: string; lastName: string; classId: string | null; className: string | null;
+  houseName: string | null; status: StudentStatus; guardianName: string | null;
+}
+export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
+export interface StudentProfile {
+  id: string; schoolId: string; admissionNo: string; firstName: string; lastName: string; otherNames: string | null; dateOfBirth: string;
+  gender: (typeof GENDERS)[number]; status: StudentStatus; houseId: string | null; houseName: string | null; cardUid: string | null;
+  classId: string | null; className: string | null; consentGivenAt: string | null; consentBy: string | null;
+  guardians: { userId: string; fullName: string; phone: string | null; email: string | null; relationship: string; isFeePayer: boolean; canPickUp: boolean }[];
+  enrolments: { id: string; sessionName: string; className: string; startsOn: string; endsOn: string | null; outcome: string | null }[];
+  attendance: { present: number; late: number; absent: number; recent: { date: string; status: AttendanceStatus; method: AttendanceMethod }[] };
+}
+export interface ImportReport {
+  rows: number; valid: number; imported: number; committed: boolean;
+  errors: { row: number; field: string; message: string }[];
+  missing: { classes: string[]; houses: string[] };
+}
+export interface StaffRow { userId: string; fullName: string; email: string | null; phone: string | null; role: Role; staffNo: string | null; jobTitle: string | null; employmentType: string | null; startedOn: string | null }
+export interface ClassAttendance { classId: string; className: string; teacherNames: string[]; enrolled: number; present: number; late: number; absent: number; takenAt: string | null; viaDevice: number }
+export interface RegisterView {
+  classId: string; className: string; date: string; takenAt: string | null;
+  students: { id: string; name: string; admissionNo: string; status: AttendanceStatus | null; method: AttendanceMethod | null; markedAt: string | null }[];
+}
+export interface SchoolOverview { enrolled: number; classes: number; staff: number; hasCurrentSession: boolean; today: { date: string; marked: number; present: number; late: number; absent: number; classesPending: number } }
+export interface ChildSummary { studentId: string; name: string; className: string | null; schoolName: string; today: { status: AttendanceStatus; method: AttendanceMethod; markedAt: string } | null; term: { present: number; late: number; absent: number } }
+export interface DeviceInfo extends Named { kind: 'rfid' | 'qr'; status: string; lastSeenAt: string | null }

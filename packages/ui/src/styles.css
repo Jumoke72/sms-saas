@@ -105,3 +105,12 @@ a:hover { color: var(--accent-dark); }
 .tabs button { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: none; font: 14px var(--font); color: var(--muted); cursor: pointer; }
 .tabs button[aria-selected='true'] { color: var(--accent-dark); font-weight: 600; border-bottom-color: var(--accent); }
 .sr-only { position: absolute; left: -9999px; }
+
+/* Phone width: the navigation becomes two compact rows that scroll sideways, so the task below stays in view. */
+@media (max-width: 640px) {
+  .shell-nav { padding: 10px 12px 12px; gap: 6px; }
+  .shell-brand { font-size: 16px; padding: 2px 4px; }
+  .shell-links { flex-direction: row; overflow-x: auto; gap: 4px; }
+  .shell-links a { white-space: nowrap; padding: 10px 12px; }
+  .shell-section { display: none; }
+}
