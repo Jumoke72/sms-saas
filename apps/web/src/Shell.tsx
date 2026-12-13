@@ -15,6 +15,7 @@ export function Shell() {
   const pending = usePending();
   const roleNames = [...new Set(me!.roles.map((r) => ROLE_LABELS[r.role]))].join(', ');
   const staff = can('student.read', school.id);
+  const has = (key: string) => (school.modules ?? []).includes(key);
 
   useEffect(() => {
     if (online) void flush();
@@ -32,11 +33,16 @@ export function Shell() {
           {staff && <NavLink to="/exams">Examinations</NavLink>}
           {can('fee.read', school.id) && <NavLink to="/finance">Finance</NavLink>}
           {can('payroll.read', school.id) && <NavLink to="/payroll">Payroll</NavLink>}
+          {has('assignments') && can('assignment.manage', school.id) && <NavLink to="/assignments">Assignments</NavLink>}
+          {has('library') && can('library.manage', school.id) && <NavLink to="/library">Library</NavLink>}
+          {has('transport') && can('transport.manage', school.id) && <NavLink to="/transport">Transport</NavLink>}
+          {has('hostel') && can('hostel.manage', school.id) && <NavLink to="/hostel">Hostel</NavLink>}
           {can('staff.read', school.id) && <NavLink to="/staff">Staff</NavLink>}
           {can('academics.manage', school.id) && <NavLink to="/setup">School set-up</NavLink>}
         </div>
         <div className="shell-links">
           <div className="shell-section">Administration</div>
+          {me!.tenant.kind === 'group' && can('school.create') && <NavLink to="/schools">Schools</NavLink>}
           {can('user.read') && <NavLink to="/people">People</NavLink>}
           <NavLink to="/modules">Modules</NavLink>
           {me!.roles.some((r) => r.role !== 'guardian' && r.role !== 'student') && <NavLink to="/my-payslips">My payslips</NavLink>}

@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.6.0 — D6 groups and add-on modules
+
+### Added
+- Tenant merge: a standalone school joins a group in one transaction (`cp.merge_tenant`), keeping every id, record and password. Duplicate guardian/staff accounts (same email or phone on both sides) are folded into one. The old school address retires; everyone signs in at the group's address.
+- Schools page for groups: list the group's schools, start a new one, and bring in a standalone school — with the joining school's administrator entering their own credentials as consent.
+- Library add-on: catalogue, issue and return against copies held, overdue flags, and fines that post straight onto the student's current-term invoice and the ledger.
+- Transport add-on: routes, buses and drivers, pickup stops per student, and the fuel book.
+- Hostel add-on: rooms and beds with capacity enforced, moves that close the old bed, the visitor book, and maintenance requests.
+- Assignments add-on: teachers set work for their own classes (class-scoped), mark hand-ins and grade the roster in one grid, within the assignment's maximum.
+- `/me` now carries each school's active module keys; navigation shows only the modules the school has.
+- New roles put to work: librarian, transport officer and hostel warden manage their own module.
+
+### Changed
+- All foreign keys between `app` tables are now `DEFERRABLE` (needed by the merge; no behaviour change day to day).
+
+### Exit gate
+- "A rehearsed merge loses and duplicates nothing": 120 tests pass, including the merge rehearsal (counts, invoices, receipts and attendance intact; old tokens dead; shared guardian deduplicated into one sign-in seeing children at both schools; retired slug 404s; wrong credentials refused) and add-on gating (403 until the module is switched on, per school, per tenant).
+
+Version: v0.6.0 (tag recorded here; see decision 23.)
+
 ## v0.5.0 — D5 payroll
 
 ### Added

@@ -7,6 +7,10 @@ import { RequestGuard } from './common/request.guard.js';
 import { config } from './config.js';
 import { Db } from './db/database.js';
 import { AcademicsModule } from './modules/academics/academics.module.js';
+import { AssignmentsModule } from './modules/addons/assignments.module.js';
+import { HostelModule } from './modules/addons/hostel.module.js';
+import { LibraryModule } from './modules/addons/library.module.js';
+import { TransportModule } from './modules/addons/transport.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AuditModule } from './modules/audit/audit.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -31,7 +35,7 @@ export class DbModule {}
  * never by reading each other's tables. RequestGuard is global, so a new route is protected unless it opts out.
  */
 @Module({
-  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, TimetableModule, DocumentsModule, ExamsModule, NotificationsModule, FinanceModule, PayrollModule],
+  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, TimetableModule, DocumentsModule, ExamsModule, NotificationsModule, FinanceModule, PayrollModule, LibraryModule, TransportModule, HostelModule, AssignmentsModule],
   providers: [{ provide: APP_GUARD, useClass: RequestGuard }],
 })
 export class AppModule {}

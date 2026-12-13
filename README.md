@@ -4,7 +4,7 @@ A multi-tenant school management system for Nigerian schools: one codebase, ever
 
 - Design document: https://claude.ai/artifact/SmQxL2yRFxbzivTz7LKQpM
 - UI prototype: https://claude.ai/artifact/BzhotKzpDz3riTyH9MU6wd
-- Build status: phases D0 to D5 complete (foundation through payroll). See `CHANGELOG.md` and the "Development phases" tab of the design document.
+- Build status: phases D0 to D6 complete (foundation through groups and add-on modules). See `CHANGELOG.md` and the "Development phases" tab of the design document.
 
 ## Layout
 

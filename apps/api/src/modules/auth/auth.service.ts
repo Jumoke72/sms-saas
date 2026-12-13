@@ -177,11 +177,20 @@ export class AuthService {
         const ids = user.roles.map((r) => r.schoolId).filter((v): v is string => v !== null);
         schools = schools.where('id', 'in', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
       }
+      const schoolRows = await schools.execute();
+      const active = schoolRows.length
+        ? await trx
+            .selectFrom('app.entitlement')
+            .select(['school_id', 'module_key'])
+            .where('active', '=', true)
+            .where('school_id', 'in', schoolRows.map((s) => s.id))
+            .execute()
+        : [];
       return {
         user: { id: account.id, fullName: account.full_name, email: account.email, phone: account.phone, totpEnabled: account.totp_enabled },
         tenant,
         roles: user.roles,
-        schools: await schools.execute(),
+        schools: schoolRows.map((s) => ({ ...s, modules: active.filter((e) => e.school_id === s.id).map((e) => e.module_key) })),
       };
     });
   }

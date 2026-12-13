@@ -1,6 +1,6 @@
-import { Body, ConflictException, Controller, Get, Headers, Inject, Injectable, Module, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, Injectable, Module, Post } from '@nestjs/common';
 import { sql } from 'kysely';
-import { signupSchema, type SignupInput, type TokenResponse } from '@sms/shared';
+import { mergeInSchema, signupSchema, type SignupInput, type TokenResponse } from '@sms/shared';
 import { AccessLevel, parseBody } from '../../common/http.js';
 import { hashPassword } from '../../common/security.js';
 import { Db, setTenant } from '../../db/database.js';
@@ -8,6 +8,7 @@ import { recordAudit } from '../audit/audit.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { AuthService } from '../auth/auth.service.js';
 import { grantBaseBundle } from './entitlements.js';
+import { MergeService } from './merge.service.js';
 
 export interface SignupResult {
   tenant: { id: string; slug: string; name: string };
@@ -85,7 +86,17 @@ export class SignupService {
 
 @Controller()
 export class SignupController {
-  constructor(@Inject(SignupService) private readonly signups: SignupService) {}
+  constructor(
+    @Inject(SignupService) private readonly signups: SignupService,
+    @Inject(MergeService) private readonly merges: MergeService,
+  ) {}
+
+  /** A standalone school joins this group. Initiated by the group's district admin with the school's own admin credentials. */
+  @Post('schools/merge-in')
+  @HttpCode(200)
+  mergeIn(@Body() body: unknown) {
+    return this.merges.mergeIn(parseBody(mergeInSchema, body));
+  }
 
   @Get('health')
   @AccessLevel('open')
@@ -100,5 +111,5 @@ export class SignupController {
   }
 }
 
-@Module({ imports: [AuthModule], controllers: [SignupController], providers: [SignupService] })
+@Module({ imports: [AuthModule], controllers: [SignupController], providers: [SignupService, MergeService] })
 export class TenancyModule {}

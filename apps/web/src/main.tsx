@@ -11,6 +11,11 @@ import { Attendance } from './pages/Attendance';
 import { Dashboard } from './pages/Dashboard';
 import { ImportStudents } from './pages/ImportStudents';
 import { Modules } from './pages/Modules';
+import { Library } from './pages/Library';
+import { Transport } from './pages/Transport';
+import { Hostel } from './pages/Hostel';
+import { Assignments } from './pages/Assignments';
+import { Schools } from './pages/Schools';
 import { People } from './pages/People';
 import { Register } from './pages/Register';
 import { Scan } from './pages/Scan';
@@ -64,6 +69,11 @@ createRoot(document.getElementById('root')!).render(
               <Route path="attendance/:classId" element={<Register />} />
               <Route path="staff" element={<Staff />} />
               <Route path="setup" element={<Setup />} />
+              <Route path="library" element={<Library />} />
+              <Route path="transport" element={<Transport />} />
+              <Route path="hostel" element={<Hostel />} />
+              <Route path="assignments" element={<Assignments />} />
+              <Route path="schools" element={<Schools />} />
               <Route path="people" element={<People />} />
               <Route path="modules" element={<Modules />} />
               <Route path="account" element={<Account />} />

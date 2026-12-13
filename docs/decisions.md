@@ -56,6 +56,15 @@ Short records of choices made during the build, newest last. Product decisions a
 38. **An adjustment reopens the run** (back to draft) so slips can never disagree with their inputs; approval freezes everything.
 39. **Schedules are plain CSV** named per month; the Lagos eTax template becomes an alternative formatter when the format is confirmed.
 
+## D6
+
+40. **A merge is one transaction run by the table owner** (`cp.merge_tenant`, SECURITY DEFINER): `BYPASSRLS` needs superuser to grant on a managed VPS, so the function instead lifts `FORCE ROW LEVEL SECURITY` for its own transaction. The exclusive locks that takes are the design's "freeze window", and a rollback restores everything, both tenants included.
+41. **Rows move by UPDATE of tenant_id, never copy-and-delete**: ids survive, and plain unique constraints (a receipt's payment, a device tap) cannot collide with a still-present source row. Every foreign key between app tables is therefore `DEFERRABLE` (migration 0006 alters them in a loop); the function defers them, moves every table, then `SET CONSTRAINTS ALL IMMEDIATE` before restoring forced RLS. **New tables must keep their FKs deferrable and be added to the function's table list.**
+42. **Both sides consent to a merge**: the group's district admin initiates it and must enter the standalone school admin's own email and password, verified against the source tenant before anything moves. Wrong credentials are a 403, a non-group target a 409 — and the retired slug 404s afterwards, so a merge cannot be replayed.
+43. **Duplicate people are folded, not duplicated**: an account in the source whose email or phone already exists in the target is renamed aside in SQL, then the application repoints every reference (children, roles, slips, marks) to the surviving account under the target tenant's normal RLS and deletes the spare. One guardian with children at two schools ends up with one sign-in that sees both. Audit history is the exception: `audit_log.actor_id` keeps pointing at the old account id on purpose — history is history.
+44. **Add-ons are the same entitlement switch the core uses** (`requireModule`), so "bought the library module" and "library endpoints answer" are one fact. `/me` now carries each school's active module keys and the navigation shows only what the school has; the API stays the authority.
+45. **A library fine is finance, not a side list**: returning a book with a fine posts an invoice line onto the student's current-term invoice and a ledger entry with it, so the bursar reconciles one system, not two.
+
 ## Defaults taken for open questions
 
 | Open question | Default in the code | Where to change it |

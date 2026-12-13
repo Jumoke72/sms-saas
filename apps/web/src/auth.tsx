@@ -10,6 +10,8 @@ interface AuthState {
   /** Stores new tokens and loads the signed-in user. */
   signIn: (tokens: TokenResponse) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Re-reads /me, e.g. after a school is added or merged in. */
+  refresh: () => Promise<void>;
   /** Mirrors the server's rule so the UI can hide what the API would refuse. The API remains the authority. */
   can: (permission: Permission, schoolId?: string | null) => boolean;
 }
@@ -53,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem(ME_KEY);
         setMe(null);
       },
+      refresh: load,
       can: (permission, schoolId) => (me ? hasPermission(me.roles, permission, schoolId) : false),
     }),
     [me, loading, load],

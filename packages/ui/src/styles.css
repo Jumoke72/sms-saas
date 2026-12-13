@@ -114,3 +114,9 @@ a:hover { color: var(--accent-dark); }
   .shell-links a { white-space: nowrap; padding: 10px 12px; }
   .shell-section { display: none; }
 }
+
+/* D6: side-by-side layout for the add-on pages, collapsing on small screens. */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.row-actions { display: inline-flex; align-items: center; gap: 8px; }
+@media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }

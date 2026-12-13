@@ -56,6 +56,10 @@ export const PERMISSIONS = [
   'payroll.read',
   'payroll.manage',
   'payroll.approve',
+  'library.manage',
+  'transport.manage',
+  'hostel.manage',
+  'assignment.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -87,13 +91,17 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'fee.record',
     'payroll.read',
     'payroll.manage',
+    'library.manage',
+    'transport.manage',
+    'hostel.manage',
+    'assignment.manage',
   ],
   principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read', 'exam.approve', 'fee.read', 'payroll.read', 'payroll.approve'],
-  teacher: [...BASIC, 'student.read', 'attendance.read', 'attendance.take', 'exam.score'],
+  teacher: [...BASIC, 'student.read', 'attendance.read', 'attendance.take', 'exam.score', 'assignment.manage'],
   accountant: [...BASIC, 'student.read', 'fee.read', 'fee.manage', 'fee.record', 'payroll.read', 'payroll.manage'],
-  librarian: BASIC,
-  transport_officer: BASIC,
-  hostel_warden: BASIC,
+  librarian: [...BASIC, 'student.read', 'library.manage'],
+  transport_officer: [...BASIC, 'student.read', 'transport.manage'],
+  hostel_warden: [...BASIC, 'student.read', 'hostel.manage'],
   guardian: BASIC,
   student: BASIC,
 };
@@ -211,6 +219,8 @@ export interface SchoolSummary {
   id: string;
   name: string;
   code: string | null;
+  /** Active module keys, filled in on /me so the app can show only what the school has. */
+  modules?: string[];
 }
 
 export interface ModuleState {
@@ -635,3 +645,53 @@ export interface PayslipView {
 }
 export interface RunDetail extends RunRow { slips: PayslipView[]; adjustments: { id: string; userId: string; staffName: string; name: string; amountKobo: number }[] }
 export interface MyPayslip { month: string; status: PayrollStatus; schoolName: string; slip: Omit<PayslipView, 'userId' | 'staffName' | 'role'> }
+
+/* ---------- D6: groups and add-on modules ---------- */
+
+export const mergeInSchema = z.object({
+  slug: slugSchema,
+  adminEmail: emailSchema,
+  adminPassword: z.string().min(1).max(200),
+});
+export interface MergeReport { movedRows: number; mergedAccounts: number; schoolId: string; schoolName: string }
+
+export const bookSchema = z.object({
+  title: shortName,
+  author: optionalText(80),
+  isbn: optionalText(20),
+  category: optionalText(40),
+  copies: z.number().int().min(1).max(500).default(1),
+});
+export const loanSchema = z.object({ bookId: z.uuid(), studentId: z.uuid(), dueOn: dateSchema });
+export const returnSchema = z.object({ fineNaira: z.number().min(0).max(1_000_000).default(0) });
+export interface BookRow { id: string; title: string; author: string | null; isbn: string | null; category: string | null; copies: number; onLoan: number }
+export interface LoanRow { id: string; bookTitle: string; studentId: string; studentName: string; className: string | null; issuedOn: string; dueOn: string; returnedOn: string | null; fineKobo: number; overdue: boolean }
+
+export const routeSchema = z.object({ name: shortName, description: optionalText(200) });
+export const vehicleSchema = z.object({ name: shortName, plate: optionalText(15), routeId: z.uuid().nullable().default(null), driverName: optionalText(80), driverPhone: phoneSchema.optional() });
+export const fuelSchema = z.object({ vehicleId: z.uuid(), onDate: dateSchema, litres: z.number().positive().max(1000), costNaira: z.number().min(0).max(10_000_000) });
+export const pickupSchema = z.object({ studentId: z.uuid(), routeId: z.uuid(), stop: shortName });
+export interface RouteRow { id: string; name: string; description: string | null; students: number; vehicles: { id: string; name: string; plate: string | null; driverName: string | null; driverPhone: string | null }[] }
+export interface FuelRow { id: string; vehicleName: string; onDate: string; litres: number; costKobo: number }
+
+export const roomSchema = z.object({ name: shortName, capacity: z.number().int().min(1).max(100) });
+export const allocationSchema = z.object({ studentId: z.uuid(), roomId: z.uuid(), fromDate: dateSchema });
+export const visitorSchema = z.object({ studentId: z.uuid(), visitorName: nameSchema, relationship: optionalText(40), note: optionalText(200) });
+export const maintenanceSchema = z.object({ roomId: z.uuid(), note: z.string().trim().min(3).max(300) });
+export interface RoomRow { id: string; name: string; capacity: number; occupants: { studentId: string; name: string; since: string }[]; openIssues: number }
+export interface VisitorRow { id: string; studentName: string; visitorName: string; relationship: string | null; at: string; note: string | null }
+export interface MaintenanceRow { id: string; roomName: string; note: string; status: 'open' | 'done'; createdAt: string }
+
+export const assignmentSchema = z.object({
+  classId: z.uuid(),
+  subjectId: z.uuid(),
+  title: shortName,
+  instructions: optionalText(2000),
+  dueOn: dateSchema,
+  maxScore: z.number().int().min(1).max(100).default(10),
+});
+export const assignmentScoresSchema = z.object({
+  scores: z.array(z.object({ studentId: z.uuid(), submitted: z.boolean(), score: z.number().min(0).max(100).nullable() })).min(1).max(300),
+});
+export interface AssignmentRow { id: string; title: string; className: string; subjectName: string; dueOn: string; maxScore: number; submitted: number; graded: number; enrolled: number }
+export interface AssignmentScoreRow { studentId: string; name: string; admissionNo: string; submitted: boolean; score: number | null }
