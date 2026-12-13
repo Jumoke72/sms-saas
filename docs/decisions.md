@@ -27,6 +27,16 @@ Short records of choices made during the build, newest last. Product decisions a
 18. **Attendance tables are not partitioned yet.** Monthly partitioning is scheduled for D7, before pilot data volumes.
 19. **Dates are strings (`YYYY-MM-DD`) end to end**; "today" is computed in the school's time zone in SQL.
 
+## D3
+
+20. **Exam status lives on the exam** (`open → computed → published`), not per class. The missing-score report is per class and subject, and publishing with gaps is allowed but flagged; a smaller school publishes everything at once. Per-class approval can be added later as a filter on `exam_score`, not a schema change.
+21. **Grades come from a `grading_scheme` row**, picked once per exam. Changing a scheme never rewrites published results, because computed grades are stored on the score rows.
+22. **A correction after publishing is reopen → recompute → republish**, bumping `exam.version`. Guardians keep seeing the old results until the new version is published; every publish is audited with who and when.
+23. **Score entry rights = `exam.score` + a teaching assignment.** A subject teacher may enter their subject, a class teacher any subject of their class, an administrator anything in the school.
+24. **One outbox relay loop in-process**, iterating active tenants, because the outbox is behind row-level security and the deployment is one VPS. A failed event is logged and marked handled so it cannot wedge the queue.
+25. **Document bodies are files on disk** under `FILE_STORAGE_DIR`, metadata in PostgreSQL. The `FileStorage` class is the only place that changes for object storage in D7. Document downloads are audited reads.
+26. **Report cards are rendered live from the data**, not pre-generated PDFs. PDF generation joins the publishing job in D7 if schools need printouts at scale.
+
 ## Defaults taken for open questions
 
 | Open question | Default in the code | Where to change it |

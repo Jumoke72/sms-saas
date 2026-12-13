@@ -13,6 +13,10 @@ import { ImportStudents } from './pages/ImportStudents';
 import { Modules } from './pages/Modules';
 import { People } from './pages/People';
 import { Register } from './pages/Register';
+import { Scan } from './pages/Scan';
+import { Timetable } from './pages/Timetable';
+import { Exams } from './pages/Exams';
+import { ExamDetail } from './pages/ExamDetail';
 import { Setup } from './pages/Setup';
 import { SignIn } from './pages/SignIn';
 import { SignUp } from './pages/SignUp';
@@ -47,6 +51,10 @@ createRoot(document.getElementById('root')!).render(
               <Route path="students/import" element={<ImportStudents />} />
               <Route path="students/:id" element={<StudentProfilePage />} />
               <Route path="attendance" element={<Attendance />} />
+              <Route path="attendance/scan" element={<Scan />} />
+              <Route path="timetable" element={<Timetable />} />
+              <Route path="exams" element={<Exams />} />
+              <Route path="exams/:id" element={<ExamDetail />} />
               <Route path="attendance/:classId" element={<Register />} />
               <Route path="staff" element={<Staff />} />
               <Route path="setup" element={<Setup />} />

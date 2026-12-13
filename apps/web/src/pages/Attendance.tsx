@@ -23,7 +23,11 @@ export function Attendance() {
 
   return (
     <>
-      <PageHeader title="Attendance" subtitle={data ? `${longDate(data.date)} · morning register` : undefined} />
+      <PageHeader
+        title="Attendance"
+        subtitle={data ? `${longDate(data.date)} · morning register` : undefined}
+        actions={mayTake ? <Link className="btn btn-secondary" to="/attendance/scan">Scan at the gate</Link> : undefined}
+      />
       {summary.data?.stale && <Alert tone="warn">You are offline. This list is the last copy saved on this device; registers you save now are sent when you reconnect.</Alert>}
       {summary.error && <Alert>{errorText(summary.error)}</Alert>}
       <Card pad={false}>

@@ -45,6 +45,11 @@ export const PERMISSIONS = [
   'attendance.read',
   'attendance.take',
   'device.manage',
+  'timetable.manage',
+  'document.manage',
+  'exam.manage',
+  'exam.score',
+  'exam.approve',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -67,9 +72,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'attendance.read',
     'attendance.take',
     'device.manage',
+    'timetable.manage',
+    'document.manage',
+    'exam.manage',
+    'exam.score',
   ],
-  principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read'],
-  teacher: [...BASIC, 'student.read', 'attendance.read', 'attendance.take'],
+  principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read', 'exam.approve'],
+  teacher: [...BASIC, 'student.read', 'attendance.read', 'attendance.take', 'exam.score'],
   accountant: [...BASIC, 'student.read'],
   librarian: BASIC,
   transport_officer: BASIC,
@@ -361,3 +370,74 @@ export interface RegisterView {
 export interface SchoolOverview { enrolled: number; classes: number; staff: number; hasCurrentSession: boolean; today: { date: string; marked: number; present: number; late: number; absent: number; classesPending: number } }
 export interface ChildSummary { studentId: string; name: string; className: string | null; schoolName: string; today: { status: AttendanceStatus; method: AttendanceMethod; markedAt: string } | null; term: { present: number; late: number; absent: number } }
 export interface DeviceInfo extends Named { kind: 'rfid' | 'qr'; status: string; lastSeenAt: string | null }
+
+/* ---------- D3: timetable, documents, examinations, notifications ---------- */
+
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 08:00');
+export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
+
+export const periodSchema = z
+  .object({ name: shortName, startsAt: timeSchema, endsAt: timeSchema })
+  .refine((v) => v.endsAt > v.startsAt, { message: 'The end time must be after the start time', path: ['endsAt'] });
+
+export const scheduleEntrySchema = z.object({
+  day: z.number().int().min(1).max(5),
+  periodId: z.uuid(),
+  subjectId: z.uuid(),
+  teacherId: z.uuid().nullable().default(null),
+  room: optionalText(40),
+});
+
+export const documentUploadSchema = z.object({
+  kind: z.enum(['birth_certificate', 'previous_report', 'medical', 'photo', 'other']).default('other'),
+  fileName: z.string().trim().min(1).max(160),
+  contentType: z.string().trim().min(3).max(120),
+  /** Base64 of the file body; capped at roughly 5 MB decoded. */
+  data: z.string().min(1).max(7_000_000),
+});
+export type DocumentUploadInput = z.infer<typeof documentUploadSchema>;
+
+export const scanSchema = z.object({ code: z.string().trim().min(1).max(60) });
+
+export const EXAM_STATUSES = ['open', 'computed', 'published'] as const;
+export type ExamStatus = (typeof EXAM_STATUSES)[number];
+
+export const examSchema = z
+  .object({
+    name: shortName,
+    termId: z.uuid(),
+    caWeight: z.number().int().min(0).max(100).default(40),
+    examWeight: z.number().int().min(0).max(100).default(60),
+  })
+  .refine((v) => v.caWeight + v.examWeight === 100, { message: 'The weights must add up to 100', path: ['examWeight'] });
+
+export const scoresSchema = z.object({
+  classId: z.uuid(),
+  subjectId: z.uuid(),
+  scores: z
+    .array(z.object({ studentId: z.uuid(), ca: z.number().min(0).max(100).nullable(), exam: z.number().min(0).max(100).nullable() }))
+    .min(1)
+    .max(300),
+});
+export type ScoresInput = z.infer<typeof scoresSchema>;
+
+/* Response shapes */
+
+export interface PeriodInfo extends Named { startsAt: string; endsAt: string }
+export interface TimetableCell { id: string; day: number; periodId: string; subjectName: string; teacherId: string | null; teacherName: string | null; room: string | null }
+export interface TimetableView { classId: string; className: string; periods: PeriodInfo[]; entries: TimetableCell[] }
+
+export interface StudentDocument { id: string; kind: string; fileName: string; contentType: string; size: number; uploadedBy: string | null; createdAt: string }
+
+export interface GradeBand { min: number; grade: string; remark: string }
+export interface ExamRow { id: string; name: string; termName: string; sessionName: string; status: ExamStatus; caWeight: number; examWeight: number; publishedAt: string | null; version: number }
+export interface ExamSubjectState { classId: string; className: string; subjectId: string; subjectName: string; expected: number; entered: number; complete: number }
+export interface ExamDetailView extends ExamRow { bands: GradeBand[]; subjects: ExamSubjectState[]; problems: { className: string; subjectName: string; missing: number }[] }
+export interface ScoreRow { studentId: string; name: string; admissionNo: string; ca: number | null; exam: number | null; total: number | null; grade: string | null }
+export interface ResultLine { subjectName: string; ca: number | null; exam: number | null; total: number | null; grade: string | null; remark: string | null }
+export interface StudentResult {
+  examId: string; examName: string; termName: string; sessionName: string; version: number; publishedAt: string;
+  average: number | null; position: number | null; classSize: number | null; className: string | null; lines: ResultLine[];
+}
+
+export interface NotificationRow { id: string; kind: string; title: string; body: string; createdAt: string; readAt: string | null }

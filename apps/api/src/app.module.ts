@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Global, Module, type INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import type { NextFunction, Request, Response } from 'express';
+import { json, type NextFunction, type Request, type Response } from 'express';
 import { requestContext } from './common/context.js';
 import { RequestGuard } from './common/request.guard.js';
 import { config } from './config.js';
@@ -10,6 +10,10 @@ import { AcademicsModule } from './modules/academics/academics.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AuditModule } from './modules/audit/audit.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ExamsModule } from './modules/exams/exams.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { DocumentsModule } from './modules/students/documents.module.js';
+import { TimetableModule } from './modules/academics/timetable.module.js';
 import { SchoolsModule } from './modules/schools/schools.module.js';
 import { StaffModule } from './modules/staff/staff.module.js';
 import { StudentsModule } from './modules/students/students.module.js';
@@ -25,13 +29,14 @@ export class DbModule {}
  * never by reading each other's tables. RequestGuard is global, so a new route is protected unless it opts out.
  */
 @Module({
-  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule],
+  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, TimetableModule, DocumentsModule, ExamsModule, NotificationsModule],
   providers: [{ provide: APP_GUARD, useClass: RequestGuard }],
 })
 export class AppModule {}
 
 /** Shared by the server and the tests so both run the same middleware. */
 export function configureApp(app: INestApplication): void {
+  app.use(json({ limit: '10mb' })); // spreadsheet imports and document uploads arrive as JSON
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');

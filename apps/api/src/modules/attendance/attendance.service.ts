@@ -291,6 +291,50 @@ export class AttendanceService {
     });
   }
 
+  /**
+   * In-browser scanning by staff: the camera (or a keyboard-wedge reader) gives a card number or an
+   * admission number, and the student is marked for today with the same late rule as a gate reader.
+   * A teacher can scan only students in their own classes; a teacher's saved register still wins.
+   */
+  async scan(schoolId: string, code: string): Promise<{ student: string; className: string | null; status: AttendanceStatus; already: boolean }> {
+    const tenant = currentTenant();
+    const user = currentUser();
+    return this.db.tx(async (trx) => {
+      const school = await requireSchool(trx, schoolId);
+      await requireModule(trx, schoolId, 'attendance');
+      const scope = await classScope(trx, 'attendance.take', schoolId);
+      const student = await one(
+        trx,
+        sql<{ id: string; name: string; classId: string | null; className: string | null }>`
+          select s.id, s.first_name || ' ' || s.last_name as name, e.class_id as "classId", c.name as "className"
+          from app.student s
+          left join app.enrolment e on e.tenant_id = s.tenant_id and e.student_id = s.id and e.ends_on is null
+          left join app.class c on c.tenant_id = e.tenant_id and c.id = e.class_id
+          where s.school_id = ${schoolId} and s.status = 'enrolled' and (s.card_uid = ${code} or s.admission_no = ${code})`,
+      );
+      if (!student) throw new NotFoundException('No enrolled student matches that code');
+      assertClassInScope(scope, student.classId);
+      if (!student.classId) throw new BadRequestException('This student is not enrolled in a class');
+      const now = new Date();
+      const existing = await one(
+        trx,
+        sql<{ status: AttendanceStatus }>`select status from app.attendance_mark where student_id = ${student.id} and on_date = ${school.today} and period = ${PERIOD}`,
+      );
+      if (existing) return { student: student.name, className: student.className, status: existing.status, already: true };
+      const status: AttendanceStatus = (await this.isLate(trx, schoolId, now)) ? 'late' : 'present';
+      await sql`
+        insert into app.attendance_mark (tenant_id, student_id, on_date, period, school_id, class_id, status, method, marked_by, marked_at)
+        values (${tenant.id}, ${student.id}, ${school.today}, ${PERIOD}, ${schoolId}, ${student.classId}, ${status}, 'qr', ${user.id}, ${now})
+        on conflict (tenant_id, student_id, on_date, period) do nothing`.execute(trx);
+      return { student: student.name, className: student.className, status, already: false };
+    });
+  }
+
+  private async isLate(trx: Trx, schoolId: string, at: Date): Promise<boolean> {
+    const row = await one(trx, sql<{ late: boolean }>`select (${at}::timestamptz at time zone timezone)::time > late_after as late from app.school where id = ${schoolId}`);
+    return row?.late ?? false;
+  }
+
   /* ---------- Internals ---------- */
 
   private parseDate(input: string | undefined, fallback: string): string {

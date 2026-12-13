@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Module, Param, Post, Put, Query } from '@nestjs/common';
-import { deviceSchema, registerSchema, tapsSchema } from '@sms/shared';
+import { deviceSchema, registerSchema, scanSchema, tapsSchema } from '@sms/shared';
 import { AccessLevel, parseBody, parseId } from '../../common/http.js';
 import { AttendanceService } from './attendance.service.js';
 
@@ -30,6 +30,12 @@ export class AttendanceController {
   @Get('my/children')
   myChildren() {
     return this.attendance.myChildren();
+  }
+
+  @Post('schools/:schoolId/scan')
+  @HttpCode(200)
+  scan(@Param('schoolId') schoolId: string, @Body() body: unknown) {
+    return this.attendance.scan(parseId(schoolId), parseBody(scanSchema, body).code);
   }
 
   @Get('schools/:schoolId/devices')

@@ -28,6 +28,8 @@ export function Shell() {
           <NavLink to="/" end>Dashboard</NavLink>
           {staff && <NavLink to="/students">Students</NavLink>}
           {can('attendance.read', school.id) && <NavLink to="/attendance">Attendance</NavLink>}
+          {staff && <NavLink to="/timetable">Timetable</NavLink>}
+          {staff && <NavLink to="/exams">Examinations</NavLink>}
           {can('staff.read', school.id) && <NavLink to="/staff">Staff</NavLink>}
           {can('academics.manage', school.id) && <NavLink to="/setup">School set-up</NavLink>}
         </div>

@@ -55,6 +55,8 @@ interface Options {
   body?: unknown;
   /** Set false for sign-in and sign-up calls, which carry no token. */
   auth?: boolean;
+  /** Return the body as a Blob (file downloads) instead of parsing JSON. */
+  raw?: boolean;
 }
 
 async function send(path: string, opts: Options): Promise<Response> {
@@ -94,6 +96,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     if (await refreshing) res = await send(path, opts);
   }
   if (res.status === 204) return undefined as T;
+  if (opts.raw && res.ok) return (await res.blob()) as T;
   const data: unknown = await res.json().catch(() => ({}));
   if (!res.ok) {
     const d = data as { message?: string | string[]; code?: string; fields?: { field: string; message: string }[] };

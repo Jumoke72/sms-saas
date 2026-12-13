@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { guardianInputSchema, type SchoolSetup, type StudentProfile } from '@sms/shared';
+import { guardianInputSchema, type SchoolSetup, type StudentDocument, type StudentProfile, type StudentResult } from '@sms/shared';
 import { Alert, Button, Card, Chip, DataTable, Field, SelectField } from '@sms/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { errorText } from '../school';
 
-type Tab = 'overview' | 'attendance';
+type Tab = 'overview' | 'attendance' | 'results' | 'documents';
 const TONE = { present: 'ok', late: 'warn', absent: 'danger' } as const;
 
 /** Prototype screen 3, the record pattern: header, tabs, and actions that keep history instead of overwriting it. */
@@ -62,6 +62,8 @@ export function StudentProfilePage() {
       <div className="tabs" role="tablist" aria-label="Student record">
         <button role="tab" type="button" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
         <button role="tab" type="button" aria-selected={tab === 'attendance'} onClick={() => setTab('attendance')}>Attendance</button>
+        <button role="tab" type="button" aria-selected={tab === 'results'} onClick={() => setTab('results')}>Results</button>
+        <button role="tab" type="button" aria-selected={tab === 'documents'} onClick={() => setTab('documents')}>Documents</button>
       </div>
 
       {tab === 'overview' && (
@@ -108,6 +110,8 @@ export function StudentProfilePage() {
         </div>
       )}
 
+      {tab === 'results' && <ResultsTab studentId={s.id} />}
+      {tab === 'documents' && <DocumentsTab studentId={s.id} mayManage={mayManage} />}
       {tab === 'attendance' && (
         <Card title="Last 14 marks" pad={false}>
           <DataTable
@@ -155,5 +159,121 @@ function AddGuardian({ onAdd }: { onAdd: (body: unknown) => Promise<boolean> }) 
       <div style={{ flex: '1 1 130px' }}><Field label="Relationship" value={f.relationship} onChange={(e) => setF({ ...f, relationship: e.target.value })} /></div>
       <Button type="submit" variant="secondary" style={{ minHeight: 44, marginTop: 24 }}>Add guardian</Button>
     </form>
+  );
+}
+
+function ResultsTab({ studentId }: { studentId: string }) {
+  const results = useQuery({ queryKey: ['results', studentId], queryFn: () => api<StudentResult[]>(`/students/${studentId}/results`) });
+  if (results.isLoading) return <p className="muted">Loading…</p>;
+  if (!results.data?.length) return <p className="muted card card-pad">No published results yet. Results appear here once the principal publishes an exam.</p>;
+  return (
+    <>
+      {results.data.map((r) => (
+        <Card key={`${r.examId}:${r.version}`} title={`${r.examName} · ${r.sessionName} ${r.termName}`} pad={false}>
+          <div className="card-pad row" style={{ paddingBottom: 0 }}>
+            <Chip tone="ok">Average {r.average ?? '—'}%</Chip>
+            {r.position && <Chip tone="neutral">Position {r.position} of {r.classSize} in {r.className}</Chip>}
+            <Chip tone="neutral">Version {r.version} · {r.publishedAt.slice(0, 10)}</Chip>
+          </div>
+          <DataTable
+            rows={r.lines}
+            rowKey={(l) => l.subjectName}
+            empty="No subjects."
+            columns={[
+              { header: 'Subject', width: '34%', rowHeader: true, cell: (l) => l.subjectName },
+              { header: 'CA', width: '14%', cell: (l) => l.ca ?? '—' },
+              { header: 'Exam', width: '14%', cell: (l) => l.exam ?? '—' },
+              { header: 'Total', width: '14%', cell: (l) => l.total ?? '—' },
+              { header: 'Grade', width: '24%', cell: (l) => (l.grade ? `${l.grade} · ${l.remark ?? ''}` : '—') },
+            ]}
+          />
+        </Card>
+      ))}
+    </>
+  );
+}
+
+const DOC_KINDS: Record<string, string> = { birth_certificate: 'Birth certificate', previous_report: 'Previous school report', medical: 'Medical', photo: 'Photo', other: 'Other' };
+
+function DocumentsTab({ studentId, mayManage }: { studentId: string; mayManage: boolean }) {
+  const queryClient = useQueryClient();
+  const docs = useQuery({ queryKey: ['documents', studentId], queryFn: () => api<StudentDocument[]>(`/students/${studentId}/documents`) });
+  const [kind, setKind] = useState('other');
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(action: () => Promise<void>) {
+    try {
+      setError(null);
+      await action();
+      void queryClient.invalidateQueries({ queryKey: ['documents', studentId] });
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  const upload = (file: File) =>
+    act(async () => {
+      if (file.size > 5 * 1024 * 1024) throw new Error('Files can be up to 5 MB');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      await api(`/students/${studentId}/documents`, {
+        method: 'POST',
+        body: { kind, fileName: file.name, contentType: file.type || 'application/octet-stream', data: btoa(binary) },
+      });
+    });
+
+  const download = (doc: StudentDocument) =>
+    act(async () => {
+      const blob = await api<Blob>(`/students/${studentId}/documents/${doc.id}`, { raw: true });
+      const url = URL.createObjectURL(blob);
+      const link = Object.assign(document.createElement('a'), { href: url, download: doc.fileName });
+      link.click();
+      URL.revokeObjectURL(url);
+    });
+
+  return (
+    <Card title="Documents" pad={false}>
+      {error && <div className="card-pad"><Alert>{error}</Alert></div>}
+      <DataTable
+        rows={docs.data ?? []}
+        rowKey={(d) => d.id}
+        empty={docs.isLoading ? 'Loading…' : 'Nothing uploaded yet.'}
+        columns={[
+          { header: 'File', width: '34%', rowHeader: true, cell: (d) => d.fileName },
+          { header: 'Type', width: '20%', cell: (d) => DOC_KINDS[d.kind] ?? d.kind },
+          { header: 'Size', width: '12%', cell: (d) => `${Math.max(1, Math.round(d.size / 1024))} KB` },
+          { header: 'Uploaded', width: '16%', cell: (d) => `${d.createdAt.slice(0, 10)}${d.uploadedBy ? ` · ${d.uploadedBy}` : ''}` },
+          {
+            header: 'Actions',
+            width: '18%',
+            cell: (d) => (
+              <div className="row" style={{ gap: 8 }}>
+                <button type="button" className="btn-link" style={{ minHeight: 32 }} onClick={() => download(d)}>Download</button>
+                {mayManage && (
+                  <button type="button" className="btn-link" style={{ minHeight: 32, color: 'var(--danger)' }}
+                    onClick={() => { if (confirm(`Delete ${d.fileName}?`)) void act(() => api(`/students/${studentId}/documents/${d.id}`, { method: 'DELETE' })); }}>
+                    Delete
+                  </button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+      {mayManage && (
+        <div className="card-pad row" style={{ alignItems: 'flex-end', borderTop: '1px solid var(--line)' }}>
+          <div style={{ flex: '0 1 220px' }}>
+            <SelectField label="Document type" value={kind} onChange={(e) => setKind(e.target.value)}>
+              {Object.entries(DOC_KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </SelectField>
+          </div>
+          <label className="field" style={{ flex: '1 1 240px' }}>
+            Upload a file (up to 5 MB)
+            <input type="file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
+          </label>
+        </div>
+      )}
+    </Card>
   );
 }

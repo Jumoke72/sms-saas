@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { ChildSummary, ClassAttendance, SchoolOverview } from '@sms/shared';
+import type { ChildSummary, ClassAttendance, NotificationRow, SchoolOverview, StudentResult } from '@sms/shared';
 import { Alert, Card, Chip, DataTable, PageHeader, Stat } from '@sms/ui';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -81,12 +82,13 @@ export function RegisterStatus({ c }: { c: ClassAttendance }) {
   return <Chip tone="warn">Not yet marked</Chip>;
 }
 
-/** Guardians and students: their children with today's mark. The fuller parent portal (results, fees) follows in later phases. */
+/** Guardians and students: prototype screen 8. Children with today's mark, published results, school messages. */
 function FamilyDashboard() {
   const children = useQuery({ queryKey: ['children'], queryFn: () => api<ChildSummary[]>('/my/children') });
   return (
     <>
       <PageHeader title="Your children" />
+      <Inbox />
       {children.isLoading && <p className="muted">Loading…</p>}
       {children.data?.length === 0 && <p className="muted">No children are linked to your phone number yet. Ask the school office to check the number they hold.</p>}
       <div className="grid-stats">
@@ -100,10 +102,81 @@ function FamilyDashboard() {
               </div>
               {c.today && <p className="muted">{c.today.method === 'manual' ? 'Marked by the class teacher' : 'Recorded by card'} at {time(c.today.markedAt)}</p>}
               <p className="muted">This session: {c.term.present} present · {c.term.late} late · {c.term.absent} absent</p>
+              <ChildResults studentId={c.studentId} />
             </div>
           </Card>
         ))}
       </div>
     </>
+  );
+}
+
+/** School messages: absences, published results. Opening the list marks everything as read. */
+function Inbox() {
+  const queryClient = useQueryClient();
+  const notifications = useQuery({ queryKey: ['notifications'], queryFn: () => api<NotificationRow[]>('/my/notifications'), refetchInterval: 60_000 });
+  const unread = (notifications.data ?? []).filter((n) => !n.readAt).length;
+  const [open, setOpen] = useState(false);
+  if (!notifications.data?.length) return null;
+  return (
+    <Card
+      title={`School messages${unread ? ` · ${unread} new` : ''}`}
+      actions={
+        <button type="button" className="btn-link" onClick={async () => {
+          if (!open && unread) {
+            await api('/my/notifications/read', { method: 'POST' });
+            void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+          }
+          setOpen((v) => !v);
+        }}>
+          {open ? 'Hide' : 'Open'}
+        </button>
+      }
+    >
+      {open ? (
+        <ul style={{ margin: 0, padding: 0, listStyle: 'none' }} className="stack">
+          {notifications.data.slice(0, 15).map((n) => (
+            <li key={n.id} style={{ paddingBottom: 10, borderBottom: '1px solid var(--line)' }}>
+              <strong>{n.title}</strong> <span className="muted" style={{ fontSize: 12 }}>{new Date(n.createdAt).toLocaleString('en-NG')}</span>
+              <div style={{ marginTop: 2 }}>{n.body}</div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{notifications.data[0]!.title}: {notifications.data[0]!.body}</p>
+      )}
+    </Card>
+  );
+}
+
+function ChildResults({ studentId }: { studentId: string }) {
+  const [open, setOpen] = useState(false);
+  const results = useQuery({ queryKey: ['childResults', studentId], queryFn: () => api<StudentResult[]>(`/my/children/${studentId}/results`), enabled: open });
+  return (
+    <div>
+      <button type="button" className="btn-link" onClick={() => setOpen((v) => !v)}>{open ? 'Hide results' : 'View results'}</button>
+      {open && results.isLoading && <p className="muted">Loading…</p>}
+      {open && results.data?.length === 0 && <p className="muted">No published results yet.</p>}
+      {open &&
+        (results.data ?? []).map((r) => (
+          <div key={`${r.examId}:${r.version}`} style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+            <strong>{r.examName}</strong>
+            <div className="muted" style={{ fontSize: 13 }}>
+              {r.termName} · average {r.average ?? '—'}%{r.position ? ` · position ${r.position} of ${r.classSize}` : ''}
+            </div>
+            <table style={{ marginTop: 6, borderCollapse: 'collapse', fontSize: 13, width: '100%' }}>
+              <tbody>
+                {r.lines.map((l) => (
+                  <tr key={l.subjectName}>
+                    <td style={{ padding: '2px 0' }}>{l.subjectName}</td>
+                    <td style={{ textAlign: 'right' }}>{l.total ?? '—'}</td>
+                    <td style={{ textAlign: 'right', paddingLeft: 10, fontWeight: 600 }}>{l.grade ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+    </div>
   );
 }

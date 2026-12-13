@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.0 — D3 examinations, parents and the carried-over D2 items
+
+### Added
+- Timetable: periods per school and a weekly grid per class, with class, teacher and room clashes refused by the database.
+- Student documents: upload, audited download and delete, stored on disk behind a storage interface that moves to S3-compatible object storage in D7. Reads of documents are written to the audit log.
+- In-browser scanning: a staff phone scans a QR code or takes a typed card or admission number at the gate; same late rule as the gate readers, and a teacher's register still wins.
+- Examinations end to end: exam per term with CA and exam weights, WAEC-style grading scheme stored as data, score entry scoped to the teacher's own class and subject, validation of ranges and missing scores, computation of totals, grades and class positions, principal-only publishing, versioned corrections through reopen, recompute and republish.
+- Results: a Results tab on the student profile for staff, and published results in the parent portal with average, class position and per-subject grades.
+- Notifications: an outbox relay turns absence and published-results events into in-app notifications for guardians; a School messages card in the parent portal shows and marks them read. SMS and WhatsApp delivery is simulated in the log until the providers arrive in D4.
+- JSON request bodies up to 10 MB, which spreadsheet import over 100 KB needed too.
+- 17 new automated tests (78 in total).
+
+### Exit gate
+One complete results cycle: scores entered by a subject and a class teacher, computed with a missing-score report, published by the principal, visible to the guardian, then corrected and republished as version 2. Covered by `apps/api/test/exams.test.ts`.
+
 ## v0.2.0 — D2 core records
 
 ### Added
