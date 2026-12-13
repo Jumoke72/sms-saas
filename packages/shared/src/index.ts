@@ -50,6 +50,9 @@ export const PERMISSIONS = [
   'exam.manage',
   'exam.score',
   'exam.approve',
+  'fee.read',
+  'fee.manage',
+  'fee.record',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -76,10 +79,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'document.manage',
     'exam.manage',
     'exam.score',
+    'fee.read',
+    'fee.manage',
+    'fee.record',
   ],
-  principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read', 'exam.approve'],
+  principal: [...BASIC, 'user.read', 'audit.read', 'student.read', 'staff.read', 'attendance.read', 'exam.approve', 'fee.read'],
   teacher: [...BASIC, 'student.read', 'attendance.read', 'attendance.take', 'exam.score'],
-  accountant: [...BASIC, 'student.read'],
+  accountant: [...BASIC, 'student.read', 'fee.read', 'fee.manage', 'fee.record'],
   librarian: BASIC,
   transport_officer: BASIC,
   hostel_warden: BASIC,
@@ -441,3 +447,73 @@ export interface StudentResult {
 }
 
 export interface NotificationRow { id: string; kind: string; title: string; body: string; createdAt: string; readAt: string | null }
+
+/* ---------- D4: finance ---------- */
+
+/** Naira in the API surface, kobo in the database. */
+export const toKobo = (naira: number): number => Math.round(naira * 100);
+export const fromKobo = (kobo: number): number => kobo / 100;
+export const naira = (kobo: number): string => `\u20a6${(kobo / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+
+const amountNaira = z.number().positive().max(100_000_000);
+
+export const feeItemSchema = z.object({
+  name: shortName,
+  amountNaira,
+  termId: z.uuid().nullable().default(null),
+  classId: z.uuid().nullable().default(null),
+});
+
+export const discountSchema = z.object({
+  name: shortName,
+  kind: z.enum(['percent', 'amount']),
+  value: z.number().positive(),
+}).refine((v) => v.kind !== 'percent' || v.value <= 100, { message: 'A percentage can be at most 100', path: ['value'] });
+
+export const generateInvoicesSchema = z.object({
+  termId: z.uuid(),
+  classId: z.uuid().nullable().default(null),
+  dueOn: dateSchema,
+});
+
+export const PAY_METHODS = ['card', 'transfer', 'ussd'] as const;
+export const recordPaymentSchema = z.object({
+  amountNaira,
+  method: z.enum(['cash', 'transfer', 'pos']),
+  reference: optionalText(60),
+});
+export const paySchema = z.object({
+  method: z.enum(PAY_METHODS).default('card'),
+  amountNaira: amountNaira.optional(),
+});
+export const financeSettingsSchema = z.object({
+  paystackSubaccount: optionalText(60).nullable().default(null),
+  feeReplyPhone: phoneSchema.nullable().optional(),
+});
+
+/* Response shapes */
+
+export interface FeeItemRow { id: string; name: string; amountKobo: number; termId: string | null; termName: string | null; classId: string | null; className: string | null; sessionName: string }
+export interface DiscountRow { id: string; name: string; kind: 'percent' | 'amount'; value: number; active: boolean }
+export interface InvoiceRow {
+  id: string; number: string; studentId: string; studentName: string; className: string | null; termName: string;
+  status: 'unpaid' | 'part_paid' | 'paid'; totalKobo: number; paidKobo: number; dueOn: string; issuedAt: string; overdue: boolean;
+}
+export interface InvoiceDetail extends InvoiceRow {
+  lines: { description: string; amountKobo: number }[];
+  payments: { id: string; amountKobo: number; method: string; status: string; paidAt: string | null; receiptNumber: string | null; reference: string }[];
+}
+export interface GenerateReport { created: number; skipped: number; totalKobo: number }
+export interface FinanceSummary {
+  termId: string; termName: string;
+  invoicedKobo: number; collectedKobo: number; outstandingKobo: number; invoices: number; paidInvoices: number; overdueInvoices: number;
+  byClass: { className: string; invoicedKobo: number; collectedKobo: number; students: number }[];
+  recentPayments: { paidAt: string; studentName: string; amountKobo: number; method: string; receiptNumber: string | null }[];
+}
+export interface ChildInvoice extends Omit<InvoiceRow, 'studentId' | 'studentName' | 'className'> { schoolName: string; lines: { description: string; amountKobo: number }[]; receipts: { number: string; amountKobo: number; paidAt: string }[] }
+export interface PayStart { reference: string; authorizationUrl: string; simulated: boolean }
+export interface SubscriptionView {
+  plan: string; basePriceKobo: number;
+  addons: { module: string; name: string; priceKobo: number }[];
+  totalPerTermKobo: number; pricingIsPlaceholder: true;
+}

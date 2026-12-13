@@ -17,6 +17,7 @@ import { Scan } from './pages/Scan';
 import { Timetable } from './pages/Timetable';
 import { Exams } from './pages/Exams';
 import { ExamDetail } from './pages/ExamDetail';
+import { Finance } from './pages/Finance';
 import { Setup } from './pages/Setup';
 import { SignIn } from './pages/SignIn';
 import { SignUp } from './pages/SignUp';
@@ -55,6 +56,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="timetable" element={<Timetable />} />
               <Route path="exams" element={<Exams />} />
               <Route path="exams/:id" element={<ExamDetail />} />
+              <Route path="finance" element={<Finance />} />
               <Route path="attendance/:classId" element={<Register />} />
               <Route path="staff" element={<Staff />} />
               <Route path="setup" element={<Setup />} />

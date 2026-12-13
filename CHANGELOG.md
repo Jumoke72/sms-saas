@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.4.0 — D4 finance
+
+### Added
+- Fee structure: items per session or term, school-wide or per class, managed by the accountant or school administrator.
+- Scholarships and discounts per student (percent or fixed), applied as negative invoice lines.
+- Invoice generation: one invoice per student per term with the matching items and discounts, numbered INV-year-serial per school; safe to run again after late admissions.
+- Payments: cash, POS and seen-transfers recorded at the bursary; card, bank transfer and USSD online through Paystack behind a gateway seam, with a simulated gateway in development. A subaccount per school keeps fees settling to the school. Webhooks are signature-checked against the raw body and settled idempotently by reference.
+- Receipts numbered RCP-year-serial per school, issued automatically when a payment settles.
+- An append-only ledger (insert-only grants) recording every invoice issued and payment received.
+- Reports: term summary (invoiced, collected, outstanding, overdue), collection by class, recent payments.
+- Fee reminders queued per unpaid invoice and delivered by the relay as in-app messages and SMS.
+- SMS delivery seam: Termii when a key is configured, logged otherwise.
+- Parent portal: fees per child with Pay now (card, transfer, USSD), part-payment awareness and receipt history.
+- Platform subscription view: base plan plus active add-ons, with placeholder prices until pricing is decided.
+- 12 new automated tests (90 in total).
+
+### Exit gate
+The ledger reconciles for one fee cycle: invoices issued, a cash part payment and an online payment settle to matching invoice, receipt and ledger rows, verified in tests against the term summary.
+
 ## v0.3.0 — D3 examinations, parents and the carried-over D2 items
 
 ### Added

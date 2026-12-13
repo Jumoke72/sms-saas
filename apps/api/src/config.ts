@@ -13,6 +13,9 @@ export const config = {
   refreshTtlDays: 30,
   otpTtlMinutes: 5,
   otpMaxAttempts: 5,
+  paystackSecret: process.env.PAYSTACK_SECRET_KEY ?? '',
+  termiiKey: process.env.TERMII_API_KEY ?? '',
+  termiiSender: process.env.TERMII_SENDER_ID ?? 'School',
 };
 
 if (config.isProd && (config.jwtSecret === DEV_SECRET || config.jwtSecret.length < 32)) {

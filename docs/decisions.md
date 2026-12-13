@@ -37,6 +37,16 @@ Short records of choices made during the build, newest last. Product decisions a
 25. **Document bodies are files on disk** under `FILE_STORAGE_DIR`, metadata in PostgreSQL. The `FileStorage` class is the only place that changes for object storage in D7. Document downloads are audited reads.
 26. **Report cards are rendered live from the data**, not pre-generated PDFs. PDF generation joins the publishing job in D7 if schools need printouts at scale.
 
+## D4
+
+27. **Money is kobo (bigint) everywhere in the database**; the API takes naira in and gives kobo out, and the client formats. No floating point in SQL arithmetic.
+28. **One fee invoice per student per term**, enforced by a unique key. Extra charges mid-term are new fee items plus a regeneration for students without an invoice — or a later invoice type if schools need several.
+29. **The gateway is a seam** (`PaymentGateway`): Paystack when `PAYSTACK_SECRET_KEY` is set, a simulated gateway otherwise, and production refuses to start without a key. References are `pay-<tenant>-<payment>`, so a webhook can find its tenant without a lookup table.
+30. **Settlement is idempotent and provider-driven**: a payment settles once, however many webhooks or simulate calls arrive; an unknown reference is acknowledged and ignored so the provider stops retrying.
+31. **Receipts and the ledger are written in the settle transaction**, and the ledger role grants are insert-only. Corrections are new entries, never edits.
+32. **SMS goes through one `SmsSender` seam** (Termii first); delivery is best-effort, the in-app notification is the record. WhatsApp joins as a second sender.
+33. **Subscription pricing is data** (`cp.plan`, `cp.module.addon_price_kobo`) with zero placeholders, surfaced as `pricingIsPlaceholder: true` until the pricing decision lands.
+
 ## Defaults taken for open questions
 
 | Open question | Default in the code | Where to change it |

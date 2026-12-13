@@ -11,6 +11,7 @@ import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AuditModule } from './modules/audit/audit.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ExamsModule } from './modules/exams/exams.module.js';
+import { FinanceModule } from './modules/finance/finance.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { DocumentsModule } from './modules/students/documents.module.js';
 import { TimetableModule } from './modules/academics/timetable.module.js';
@@ -29,14 +30,21 @@ export class DbModule {}
  * never by reading each other's tables. RequestGuard is global, so a new route is protected unless it opts out.
  */
 @Module({
-  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, TimetableModule, DocumentsModule, ExamsModule, NotificationsModule],
+  imports: [DbModule, AuditModule, AuthModule, TenancyModule, SchoolsModule, UsersModule, AcademicsModule, StudentsModule, StaffModule, AttendanceModule, TimetableModule, DocumentsModule, ExamsModule, NotificationsModule, FinanceModule],
   providers: [{ provide: APP_GUARD, useClass: RequestGuard }],
 })
 export class AppModule {}
 
 /** Shared by the server and the tests so both run the same middleware. */
 export function configureApp(app: INestApplication): void {
-  app.use(json({ limit: '10mb' })); // spreadsheet imports and document uploads arrive as JSON
+  app.use(
+    json({
+      limit: '10mb', // spreadsheet imports and document uploads arrive as JSON
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf; // webhook signatures are checked against the raw bytes
+      },
+    }),
+  );
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');

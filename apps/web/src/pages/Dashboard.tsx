@@ -1,9 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { ChildSummary, ClassAttendance, NotificationRow, SchoolOverview, StudentResult } from '@sms/shared';
-import { Alert, Card, Chip, DataTable, PageHeader, Stat } from '@sms/ui';
+import { naira, type ChildInvoice, type ChildSummary, type ClassAttendance, type NotificationRow, type PayStart, type SchoolOverview, type StudentResult } from '@sms/shared';
+import { Alert, Button, Card, Chip, DataTable, PageHeader, Stat } from '@sms/ui';
 import { api } from '../api';
+import { errorText } from '../school';
 import { useAuth } from '../auth';
 import { useSchool } from '../school';
 
@@ -102,6 +103,7 @@ function FamilyDashboard() {
               </div>
               {c.today && <p className="muted">{c.today.method === 'manual' ? 'Marked by the class teacher' : 'Recorded by card'} at {time(c.today.markedAt)}</p>}
               <p className="muted">This session: {c.term.present} present · {c.term.late} late · {c.term.absent} absent</p>
+              <ChildFees studentId={c.studentId} />
               <ChildResults studentId={c.studentId} />
             </div>
           </Card>
@@ -146,6 +148,67 @@ function Inbox() {
         <p className="muted">{notifications.data[0]!.title}: {notifications.data[0]!.body}</p>
       )}
     </Card>
+  );
+}
+
+/** Fees for one child: outstanding invoice with Pay now, past receipts. */
+function ChildFees({ studentId }: { studentId: string }) {
+  const queryClient = useQueryClient();
+  const invoices = useQuery({ queryKey: ['childInvoices', studentId], queryFn: () => api<ChildInvoice[]>(`/my/children/${studentId}/invoices`) });
+  const [error, setError] = useState<string | null>(null);
+  const [showMethods, setShowMethods] = useState(false);
+  const pay = useMutation({
+    mutationFn: (body: { method: string }) => api<PayStart>(`/my/invoices/${open!.id}/pay`, { method: 'POST', body }),
+    onSuccess: async (start) => {
+      setError(null);
+      if (start.simulated) {
+        // Development only: settle in place of the provider's page, then refresh.
+        await api(`/pay/simulate/${start.reference}`, { method: 'POST', auth: false });
+        setShowMethods(false);
+        void queryClient.invalidateQueries({ queryKey: ['childInvoices', studentId] });
+        void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      } else {
+        window.location.href = start.authorizationUrl; // Paystack's payment page
+      }
+    },
+    onError: (err) => setError(errorText(err)),
+  });
+  const open = (invoices.data ?? []).find((i) => i.status !== 'paid');
+  const receipts = (invoices.data ?? []).flatMap((i) => i.receipts);
+  if (!invoices.data?.length) return null;
+  return (
+    <div style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }} className="stack">
+      {error && <Alert>{error}</Alert>}
+      {open ? (
+        <>
+          <div className="row spread">
+            <div>
+              <strong>{naira(open.totalKobo - open.paidKobo)} due</strong>
+              <div className="muted" style={{ fontSize: 13 }}>{open.number} · due {open.dueOn}{open.paidKobo > 0 ? ` · ${naira(open.paidKobo)} already paid` : ''}</div>
+            </div>
+            {open.overdue && <Chip tone="danger">Overdue</Chip>}
+          </div>
+          {!showMethods ? (
+            <Button large onClick={() => setShowMethods(true)}>Pay now</Button>
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              <p className="muted" style={{ fontSize: 13 }}>{open.number} · paid securely through Paystack</p>
+              <Button variant="secondary" disabled={pay.isPending} onClick={() => pay.mutate({ method: 'card' })}>Pay with card</Button>
+              <Button variant="secondary" disabled={pay.isPending} onClick={() => pay.mutate({ method: 'transfer' })}>Pay by bank transfer</Button>
+              <Button variant="secondary" disabled={pay.isPending} onClick={() => pay.mutate({ method: 'ussd' })}>Pay with USSD</Button>
+              <button type="button" className="btn-link" onClick={() => setShowMethods(false)}>Cancel</button>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="muted">Fees: paid in full. Thank you.</p>
+      )}
+      {receipts.length > 0 && (
+        <p className="muted" style={{ fontSize: 13 }}>
+          Receipts: {receipts.map((r) => `${r.number} (${naira(r.amountKobo)})`).join(', ')}
+        </p>
+      )}
+    </div>
   );
 }
 

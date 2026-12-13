@@ -1,9 +1,9 @@
 import { Controller, Get, HttpCode, Inject, Injectable, Logger, Module, Post } from '@nestjs/common';
 import { sql } from 'kysely';
-import type { NotificationRow } from '@sms/shared';
+import { naira, type NotificationRow } from '@sms/shared';
 import { currentUser } from '../../common/context.js';
-import { config } from '../../config.js';
 import { Db, one, rows, type Trx } from '../../db/database.js';
+import { SMS_SENDER, createSmsSender, type SmsSender } from './sender.js';
 
 /**
  * Turns outbox events into notifications for the right people. In-app notifications are written here;
@@ -15,7 +15,10 @@ import { Db, one, rows, type Trx } from '../../db/database.js';
 export class OutboxRelay {
   private readonly log = new Logger('OutboxRelay');
 
-  constructor(@Inject(Db) private readonly db: Db) {}
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(SMS_SENDER) private readonly sms: SmsSender,
+  ) {}
 
   /** One pass over every active tenant. Returns how many events were handled, mostly for the tests. */
   async run(batchSize = 50): Promise<number> {
@@ -55,6 +58,16 @@ export class OutboxRelay {
         `${childName ?? student.name} was marked absent at the morning register on ${payload.date}. If this is unexpected, message the class teacher.`);
       return;
     }
+    if (topic === 'fee.paid') {
+      await this.notifyGuardians(trx, tenantId, [payload.studentId!], 'fee.paid', 'Payment received', (childName) =>
+        `Receipt ${payload.receiptNumber}: ${naira(Number(payload.amountKobo))} received for ${childName}. ${Number(payload.balanceKobo) > 0 ? `${naira(Number(payload.balanceKobo))} is still outstanding on ${payload.invoiceNumber}.` : `${payload.invoiceNumber} is now fully paid. Thank you.`}`);
+      return;
+    }
+    if (topic === 'fee.reminder') {
+      await this.notifyGuardians(trx, tenantId, [payload.studentId!], 'fee.reminder', 'School fees reminder', (childName) =>
+        `${naira(Number(payload.balanceKobo))} is outstanding on ${childName}'s school fees (${payload.invoiceNumber}), due ${payload.dueOn}. Open the portal to pay by card, transfer or USSD.`);
+      return;
+    }
     if (topic === 'exam.published') {
       const children = await rows(
         trx,
@@ -84,7 +97,7 @@ export class OutboxRelay {
       await sql`
         insert into app.notification (tenant_id, user_id, kind, title, body)
         values (${tenantId}, ${link.userId}, ${kind}, ${title}, ${text})`.execute(trx);
-      if (!config.isProd) this.log.log(`[sms-sim to ${link.phone ?? 'no phone'}] ${text}`);
+      if (link.phone) await this.sms.send(link.phone, text);
     }
   }
 }
@@ -130,5 +143,9 @@ export class NotificationsController {
   }
 }
 
-@Module({ controllers: [NotificationsController], providers: [NotificationsService, OutboxRelay], exports: [OutboxRelay] })
+@Module({
+  controllers: [NotificationsController],
+  providers: [NotificationsService, OutboxRelay, { provide: SMS_SENDER, useFactory: createSmsSender }],
+  exports: [OutboxRelay],
+})
 export class NotificationsModule {}
